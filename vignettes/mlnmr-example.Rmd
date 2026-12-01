@@ -25,24 +25,25 @@ knitr::opts_chunk$set(
 library(multinma)
 library(mid.nma.rank)
 library(dplyr)
-
-options(mc.cores = parallel::detectCores())
+options(mc.cores = 2)
 ```
 
 ## Introduction
 
 This vignette demonstrates how to apply MID-adjusted treatment ranking
 methods to a multilevel network meta-regression (ML-NMR) analysis, and is an 
-adaptation of the associated **multinma** vignette available at:
-https://dmphillippo.github.io/multinma/articles/example_plaque_psoriasis.html
+adaptation of the associated **multinma** [vignette](https://dmphillippo.github.io/multinma/articles/example_plaque_psoriasis.html).
 
-The example uses the plaque psoriasis datasets supplied with
+This example uses the plaque psoriasis datasets supplied with
 **multinma**, consisting of a mixture of individual participant data
-(IPD) and aggregate data (AgD) studies. We fit an ML-NMR model,
-calculate conventional treatment rankings, and then re-rank treatments
-using a clinically motivated minimally important difference (MID).
+(IPD) and aggregate data (AgD) studies. The outcome of interest is PASI 90, 
+which means at least a 90% reduction in a patient's Psoriasis Area and Severity 
+Index (PASI) score from baseline, representing near-total skin clearance in psoriasis.
+
+We fit an ML-NMR model, calculate conventional treatment rankings, and then re-rank treatments
+using a clinically motivated minimally important difference (MID). 
 This exact example was published in the Curteis et al.(2026) ISPOR EU poster.
-[@curteis2026ranking] For details on the methodology emplyed, see Curteis
+[@curteis2026ranking] For details on the methodology employed, see Curteis
 et al. (2025).[@curteis2025ranking]
 
 ## Data preparation
@@ -154,6 +155,7 @@ pso_net <- combine_network(
 )
 
 pso_net
+plot(pso_net)
 ```
 
 ## ML-NMR integration model
@@ -193,8 +195,9 @@ pso_net <- add_integration(
 
 ## Fitting the ML-NMR model
 
-A fixed-effect ML-NMR model is fitted using a binomial likelihood and
-logit link.
+For simplicity, a fixed-effect ML-NMR model was fitted using a binomial likelihood and
+logit link. As there are multiple studies reporting on the same treatment contrast, a random
+effects model would also be prudent to explore.
 
 ```{r fit, results="hide", warning=FALSE, message=FALSE}
 pso_fit_FE <- nma(
@@ -217,40 +220,61 @@ pso_fit_FE <- nma(
 pso_fit_FE
 ```
 
-## Model outputs
+The fitted model and its results can be explored through treatment effects and 
+alternative metrics, as displayed on the associated **multinma** [vignette](https://dmphillippo.github.io/multinma/articles/example_plaque_psoriasis.html). 
+For simplicity, we jump directly to ranking metrics here. 
+Ranking metrics are typically viewed as supportive results to provide alongside league tables 
+and forest plots.
 
-The fitted model can be explored through treatment effects and alternative metrics.
+## Rankings without an MID
 
-### Relative treatment effects
+Conventional ranking metrics ignoring any MID are generated
+as follows. Note that separate ranking statistics are generated 
+for each study population.
+Additionally, 'lower_better' is set to FALSE as higher 
+PASI90 response probabilities are considered better.
 
-```{r releff}
-pso_releff_FE <- relative_effects(pso_fit_FE)
-
-forest_logit <- plot(
-  pso_releff_FE,
-  ref_line = 0
+```{r rank-standard}
+rank_0 <- posterior_ranks(
+  pso_fit_FE,
+  summary = TRUE,
+  sucra = TRUE,
+  lower_better = FALSE
 )
 
-forest_logit
+rank_0
+```
+
+### Cumulative rank probabilities
+
+Cumulative ranking probabilities can also be generated:
+
+```{r cumulative-standard}
+rank_probs_cum <- posterior_rank_probs(
+  pso_fit_FE,
+  cumulative = TRUE,
+  lower_better = FALSE
+)
 ```
 
 ## Choosing the Minimally Important Difference (MID)
 
 The MID must be defined on the same scale as the model's treatment
-effects.
+effects. As ranking is based on differences in treatment parameters, which, for this model,
+are defined on the log odds scale, we need to define an MID on the log odds scale.
 
 In this example we consider a clinically motivated MID inspired by the
 IXORA-S study, which compared ixekizumab with ustekinumab in patients
 with moderate-to-severe plaque psoriasis.[@reich2017comparison]
 
-For illustration, suppose:
+As reported in IXORA-S: 
 
 - the baseline PASI90 response probability was 43%;
 - a 12.6% absolute increase in response was considered clinically
   important.
 
-We convert this risk difference into the log-odds scale used by the
-model.
+We can convert this risk difference into the log-odds scale used by the
+ML-NMR model.
 
 ```{r mid}
 p1 <- 0.43
@@ -272,48 +296,14 @@ The exponentiated value may be interpreted as the minimum odds ratio by
 which one treatment must exceed another before it is considered superior
 for ranking purposes.
 
-## Rankings without an MID
+Note that this MID is dependent on the choice of baseline response probability 
+(p1 defined above).
+A model defined on the risk difference scale would only require the definition of the 
+MID on the risk difference scale (i.e. p2 defined above). In practice, the MID should 
+be pre-specified and well justified.
 
-For comparison, conventional rankings ignoring any MID are generated
-as follows:
-
-```{r rank-standard}
-rank_0 <- posterior_ranks(
-  pso_fit_FE,
-  summary = TRUE,
-  sucra = TRUE,
-  lower_better = FALSE
-)
-
-rank_0
-```
-
-```{r rank-standard-plot}
-plot(rank_0)
-```
-
-### Rank probabilities
-
-```{r rank-probs-standard}
-rank_probs <- posterior_rank_probs(
-  pso_fit_FE,
-  lower_better = FALSE
-)
-
-plot(rank_probs)
-```
-
-### Cumulative rank probabilities
-
-```{r cumulative-standard}
-rank_probs_cum <- posterior_rank_probs(
-  pso_fit_FE,
-  cumulative = TRUE,
-  lower_better = FALSE
-)
-
-plot(rank_probs_cum)
-```
+Also note that an MID defined versus an active treatment arm may not be the same 
+as an MID defined versus placebo.
 
 ## Rankings with an MID
 

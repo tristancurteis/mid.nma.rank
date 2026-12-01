@@ -48,7 +48,7 @@ plot.nma_rank_probs_mid <- function(x, ...) {
     ggplot2::ylab(p_ylab) +
     ggplot2::scale_x_continuous(p_xlab, breaks = 1:ntrt, minor_breaks = NULL) +
     ggplot2::coord_cartesian(ylim = c(0, 1)) +
-    theme_multinma()
+    ggplot2::theme_multinma()
 
   if (has_studies) {
     p <- p + ggplot2::facet_grid(Study~Treatment)
